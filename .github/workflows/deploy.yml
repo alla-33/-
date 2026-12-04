@@ -1,0 +1,71 @@
+
+name: Publish Khafaya Website
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Extract website ZIP
+        shell: bash
+        run: |
+          mkdir -p _extracted _site
+
+          unzip -q "Archive (1).zip" -d _extracted
+
+          if [ -f "_extracted/index.html" ]; then
+            SITE_ROOT="_extracted"
+          else
+            INDEX_PATH=$(find _extracted -type f -name index.html -print -quit)
+
+            if [ -z "$INDEX_PATH" ]; then
+              echo "Error: index.html was not found."
+              exit 1
+            fi
+
+            SITE_ROOT="${INDEX_PATH%/index.html}"
+          fi
+
+          cp -a "$SITE_ROOT"/. _site/
+
+          if [ ! -f "_site/index.html" ]; then
+            echo "Error: Main page is missing."
+            exit 1
+          fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
